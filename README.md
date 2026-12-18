@@ -3,7 +3,7 @@
 > full on 2026-12-18, plus a backport of upstream's #54 fix: v5.0.0.0 let the
 > normal login form accept an EMPTY password for every account SSO created.
 > Version 5.0.0.1. Its only workflow, `.github/workflows/build-10.11.yml`, tests
-> and builds it; a `v*-sullynet*` tag publishes the zip and its SHA-256, which
+> and builds it; a merge with a new version in `build.yaml` publishes the zip and its SHA-256 as release `v<version>-sullynet`, which
 > sullynet's podman-machines pins. Upstream fixes are brought in only after
 > they are read, by pull request into `jellyfin-10.11`. `main` mirrors upstream
 > (the Jellyfin 12 line) and is not used.
