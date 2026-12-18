@@ -1,3 +1,13 @@
+> **ksullivan86 fork: the `jellyfin-10.11` branch is the one in use.**
+> It is upstream K0lin's v5.0.0.0 (the last release for Jellyfin 10.11), read in
+> full on 2026-12-18, plus a backport of upstream's #54 fix: v5.0.0.0 let the
+> normal login form accept an EMPTY password for every account SSO created.
+> Version 5.0.0.1. Its only workflow, `.github/workflows/build-10.11.yml`, tests
+> and builds it; a `v*-sullynet*` tag publishes the zip and its SHA-256, which
+> sullynet's podman-machines pins. Upstream fixes are brought in only after
+> they are read, by pull request into `jellyfin-10.11`. `main` mirrors upstream
+> (the Jellyfin 12 line) and is not used.
+
 <h1 align="center">Jellyfin SSO Plugin</h1>
 
 <p align="center">
