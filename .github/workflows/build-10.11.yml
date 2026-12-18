@@ -1,0 +1,87 @@
+# ksullivan86 fork, jellyfin-10.11 line: the ONLY workflow on this branch.
+#
+# Upstream's workflows were removed here: they publish to upstream's manifest
+# and build nightlies from main (the Jellyfin 12 line). This one builds the
+# plugin from this branch's source, runs its tests, and, for a tag, publishes
+# the zip and its SHA-256 as a GitHub release. sullynet's plex-podman-lxc
+# downloads that zip and refuses it unless the SHA-256 pinned in
+# podman-machines matches.
+#
+# Actions are pinned by commit. GitHub-hosted runners only: this is a public
+# repository, so a self-hosted runner would run strangers' pull requests.
+name: build (Jellyfin 10.11)
+
+on:
+  push:
+    branches: [jellyfin-10.11]
+    tags: ["v*-sullynet*"]
+  pull_request:
+    branches: [jellyfin-10.11]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Test
+        run: dotnet test SSO-Auth.Tests/SSO-Auth.Tests.csproj -c Release
+
+      - name: Build and package
+        run: |
+          set -eu
+          dotnet publish SSO-Auth/SSO-Auth.csproj -c Release -o out
+          mkdir -p pkg
+          cp out/SSO-Auth.dll out/Duende.IdentityModel.OidcClient.dll out/Duende.IdentityModel.dll pkg/
+          # Jellyfin reads meta.json for the plugin's name, id, version and ABI.
+          python3 - <<'PY'
+          import json, re
+          b = open("build.yaml").read()
+          def get(k):
+              return re.search(rf'^{k}: "([^"]*)"', b, re.M).group(1)
+          meta = {
+              "category": get("category"), "guid": get("guid"), "name": get("name"),
+              "overview": get("overview"), "owner": "ksullivan86",
+              "targetAbi": get("targetAbi"), "version": get("version"),
+              "changelog": "", "description": "", "imageUrl": "", "timestamp": "",
+          }
+          json.dump(meta, open("pkg/meta.json", "w"), indent=2)
+          PY
+          VER=$(python3 -c 'import json;print(json.load(open("pkg/meta.json"))["version"])')
+          # Fixed timestamps and order, so the zip's bytes depend only on its contents.
+          touch -d '2000-01-01 00:00:00Z' pkg/*
+          (cd pkg && TZ=UTC zip -X -q "../sso-authentication_${VER}.zip" meta.json SSO-Auth.dll Duende.IdentityModel.OidcClient.dll Duende.IdentityModel.dll)
+          sha256sum "sso-authentication_${VER}.zip" | tee "sso-authentication_${VER}.zip.sha256"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sso-authentication
+          path: sso-authentication_*.zip*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: sso-authentication
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" sso-authentication_*.zip sso-authentication_*.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" --title "$TAG" \
+            --notes "Built from $GITHUB_SHA by this workflow. SHA-256 $(cut -d' ' -f1 sso-authentication_*.zip.sha256)"
